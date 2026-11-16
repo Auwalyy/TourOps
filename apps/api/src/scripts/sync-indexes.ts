@@ -31,12 +31,38 @@ import { Branch } from '../models/Branch';
 import { VisaGroup } from '../models/VisaGroup';
 import { VisaIssuance } from '../models/VisaIssuance';
 import { SubscriptionPayment } from '../models/SubscriptionPayment';
+import { Season } from '../models/Season';
 
 const MODELS = [
   Agency, User, Customer, TourPackage, TravelFile, Booking, VisaApplication,
   Invoice, Receipt, DocumentFile, Notification, AuditLog, Payment, Refund,
-  BookingGroup, Branch, VisaGroup, VisaIssuance, SubscriptionPayment,
+  BookingGroup, Branch, VisaGroup, VisaIssuance, SubscriptionPayment, Season,
 ];
+
+const sameKey = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+  JSON.stringify(Object.entries(a)) === JSON.stringify(Object.entries(b));
+
+/**
+ * syncIndexes() only notices indexes on fields the schema no longer has. An
+ * index on the same fields whose *options* changed (e.g. unique email made
+ * partial so customers without an email don't collide on null) is left as it
+ * was, and the corrected one is never built. Rebuild those here.
+ */
+async function repairChangedOptions(model: mongoose.Model<any>) {
+  const existing = await model.collection.indexes().catch(() => []);
+  for (const [key, options] of model.schema.indexes()) {
+    const current = existing.find((i: any) => sameKey(i.key, key));
+    if (!current || current.name === '_id_') continue;
+    const wantUnique = !!options?.unique;
+    const wantPartial = JSON.stringify(options?.partialFilterExpression ?? null);
+    const hasPartial = JSON.stringify(current.partialFilterExpression ?? null);
+    if (!!current.unique === wantUnique && wantPartial === hasPartial) continue;
+
+    await model.collection.dropIndex(current.name!);
+    await model.collection.createIndex(key as Record<string, 1 | -1>, { ...(options as object), name: current.name });
+    console.log(`  ${model.collection.name}: rebuilt ${current.name} with updated options`);
+  }
+}
 
 async function main() {
   await mongoose.connect(process.env.MONGO_URI!, { serverSelectionTimeoutMS: 15000 });
@@ -44,6 +70,7 @@ async function main() {
 
   for (const model of MODELS) {
     try {
+      await repairChangedOptions(model);
       const dropped = await model.syncIndexes();
       if (dropped?.length) {
         console.log(`  ${model.collection.name}: dropped stale index(es) ${dropped.join(', ')}`);
