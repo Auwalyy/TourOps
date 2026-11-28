@@ -16,11 +16,24 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
-  useEffect(() => {
-    if (!isAuthenticated && !pathname.startsWith('/portal/track')) router.replace('/portal/login');
-  }, [isAuthenticated, pathname, router]);
+  const isLogin = pathname === '/portal/login';
+  const isPublic = isLogin || pathname.startsWith('/portal/track');
+  const isStaff = isAuthenticated && !!user && user.role !== 'customer';
 
-  if (!isAuthenticated && !pathname.startsWith('/portal/track')) return null;
+  useEffect(() => {
+    if (isLogin) {
+      // Already signed in — skip the form.
+      if (isAuthenticated && user) router.replace(user.role === 'customer' ? '/portal/dashboard' : '/dashboard');
+      return;
+    }
+    if (!isAuthenticated && !isPublic) router.replace('/portal/login');
+    // Staff accounts have no portal data; their home is the dashboard.
+    else if (isStaff && !isPublic) router.replace('/dashboard');
+  }, [isAuthenticated, user, isLogin, isPublic, isStaff, router]);
+
+  // The sign-in screen renders on its own, without the portal's navigation.
+  if (isLogin) return <>{children}</>;
+  if ((!isAuthenticated || isStaff) && !isPublic) return null;
 
   async function handleLogout() {
     try { await authApi.logout(); } catch {}

@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { UserPlus, UserX } from 'lucide-react';
+import { UserPlus, UserX, UserCheck } from 'lucide-react';
+import { useAuthStore } from '@/stores/auth.store';
 import { toast } from 'sonner';
 import { usersApi } from '@/services/api.service';
 import { User } from '@/types';
@@ -21,7 +22,9 @@ const inviteSchema = z.object({
   firstName: z.string().min(1, 'Required'),
   lastName: z.string().min(1, 'Required'),
   email: z.string().email('Invalid email'),
-  role: z.enum(['travel_consultant', 'visa_officer', 'finance_officer', 'customer_support', 'system_admin']),
+  role: z.enum(['travel_consultant', 'visa_officer', 'finance_officer', 'customer_support', 'system_admin'], {
+    errorMap: () => ({ message: 'Choose a role' }),
+  }),
   phone: z.string().optional(),
 });
 type InviteData = z.infer<typeof inviteSchema>;
@@ -30,6 +33,7 @@ export default function UsersPage() {
   const qc = useQueryClient();
   const [showInvite, setShowInvite] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState<User | null>(null);
+  const me = useAuthStore((s) => s.user);
 
   const { data, isLoading } = useQuery({
     queryKey: ['users', 'staff'],
@@ -43,7 +47,16 @@ export default function UsersPage() {
       qc.invalidateQueries({ queryKey: ['users'] });
       setDeactivateTarget(null);
     },
-    onError: () => toast.error('Failed to deactivate user'),
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to deactivate user'),
+  });
+
+  const reactivateMutation = useMutation({
+    mutationFn: (id: string) => usersApi.update(id, { isActive: true }),
+    onSuccess: () => {
+      toast.success('User reactivated — they can sign in again');
+      qc.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to reactivate user'),
   });
 
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<InviteData>({
@@ -104,11 +117,30 @@ export default function UsersPage() {
     {
       key: 'actions',
       header: '',
-      render: (row) => row.isActive ? (
-        <button onClick={(e) => { e.stopPropagation(); setDeactivateTarget(row); }} className="rounded p-1 text-neutral-400 hover:text-red-500">
-          <UserX className="h-4 w-4" />
-        </button>
-      ) : null,
+      render: (row) => {
+        // The owner's access and your own can't be changed from here.
+        if (row.role === 'agency_owner' || row._id === me?._id) return null;
+        return row.isActive ? (
+          <button
+            onClick={(e) => { e.stopPropagation(); setDeactivateTarget(row); }}
+            className="rounded p-1 text-neutral-400 hover:text-red-500"
+            title="Deactivate"
+            aria-label={`Deactivate ${row.fullName}`}
+          >
+            <UserX className="h-4 w-4" />
+          </button>
+        ) : (
+          <button
+            onClick={(e) => { e.stopPropagation(); reactivateMutation.mutate(row._id); }}
+            disabled={reactivateMutation.isPending}
+            className="rounded p-1 text-neutral-400 hover:text-blue-600 disabled:opacity-40"
+            title="Reactivate"
+            aria-label={`Reactivate ${row.fullName}`}
+          >
+            <UserCheck className="h-4 w-4" />
+          </button>
+        );
+      },
     },
   ];
 

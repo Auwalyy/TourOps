@@ -74,8 +74,24 @@ router.get('/track/:fileNumber', trackLimiter, async (req: Request, res: Respons
       .lean();
 
     // SECURITY: strip internal notes — customers must never see internal staff notes
+    const c = file.customerId as any;
     const safeFile = {
       ...file,
+      // Anyone holding the file number sees this page, so identity details are
+      // masked: enough for the traveller to recognise their own file, not
+      // enough to reuse.
+      customerId: c
+        ? {
+            _id: c._id,
+            firstName: c.firstName,
+            lastName: c.lastName,
+            fullName: c.fullName,
+            nationality: c.nationality,
+            phone: maskTail(c.phone, 4),
+            email: maskEmail(c.email),
+            passport: c.passport?.number ? { number: maskTail(c.passport.number, 4) } : undefined,
+          }
+        : c,
       payments,
       notes: (file.notes || []).filter((n: any) => n.visibility === 'shared'),
       // strip internal tasks details — only expose title, status, priority, dueDate
@@ -186,3 +202,18 @@ router.post('/track/:fileNumber/note', trackLimiter, async (req: Request, res: R
 });
 
 export default router;
+
+/** "A12345678" → "•••••5678". */
+function maskTail(value: unknown, keep: number): string | undefined {
+  if (typeof value !== 'string' || !value) return undefined;
+  const v = value.replace(/\s+/g, '');
+  if (v.length <= keep) return '•'.repeat(v.length);
+  return '•'.repeat(Math.min(v.length - keep, 6)) + v.slice(-keep);
+}
+
+/** "amina.bello@gmail.com" → "am•••@gmail.com". */
+function maskEmail(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.includes('@')) return undefined;
+  const [user, domain] = value.split('@');
+  return `${user.slice(0, 2)}•••@${domain}`;
+}

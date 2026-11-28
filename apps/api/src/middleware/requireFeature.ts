@@ -58,8 +58,8 @@ export function requireFeature(feature: FeatureKey) {
 }
 
 /**
- * Refuses to add a staff member past the plan's seat limit. Read as a guard
- * on creation only — an agency that downgrades keeps the people it has.
+ * Refuses to add a staff member past the plan's seat limit — on creation and
+ * on reactivation. An agency that downgrades keeps the people it has.
  */
 export async function enforceSeatLimit(req: AuthRequest, _res: Response, next: NextFunction): Promise<void> {
   try {
@@ -72,7 +72,7 @@ export async function enforceSeatLimit(req: AuthRequest, _res: Response, next: N
     const { maxUsers } = subscriptionService.entitlements(agency);
 
     const { User } = await import('../models/User');
-    const current = await User.countDocuments({ agencyId: user.agencyId, isActive: true });
+    const current = await User.countDocuments({ agencyId: user.agencyId, isActive: true, role: { $ne: 'customer' } });
 
     if (current >= maxUsers) {
       const err = new AppError(

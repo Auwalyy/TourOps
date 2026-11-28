@@ -7,13 +7,15 @@ import { Topbar } from '@/components/layout/Topbar';
 import { SubscriptionGate } from '@/components/layout/SubscriptionGate';
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
+  const isCustomer = user?.role === 'customer';
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (!isAuthenticated) router.replace('/login');
-  }, [isAuthenticated, router]);
+    else if (isCustomer) router.replace('/portal/dashboard');
+  }, [isAuthenticated, isCustomer, router]);
 
   // The app rendered, so any auto-reload for a new build has done its job;
   // clear the guard so the next deploy can reload again (see error.tsx).
@@ -21,7 +23,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     try { sessionStorage.removeItem('reloaded-for-new-build'); } catch {}
   }, []);
 
-  if (!isAuthenticated) return null;
+  if (!isAuthenticated || isCustomer) return null;
 
   return (
     <div className="flex h-screen overflow-hidden bg-[var(--background)]">

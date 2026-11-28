@@ -25,7 +25,6 @@ app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 2));
 
 // Security
 app.use(helmet());
-app.use(mongoSanitize());
 app.use(
   cors({
     origin: config.clientUrl,
@@ -53,6 +52,10 @@ app.use(
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
+// Strips $-operators and dotted keys from body, query and params. It must run
+// after the body parsers — before them there is no body to clean, and
+// operator payloads like { "$gt": "" } would reach the queries untouched.
+app.use(mongoSanitize());
 app.use(compression());
 
 // Logging

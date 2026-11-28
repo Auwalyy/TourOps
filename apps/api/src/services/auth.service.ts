@@ -37,7 +37,7 @@ const ROTATION_GRACE_MS = 60 * 1000;
 export const authService = {
   async registerAgency(input: RegisterAgencyInput): Promise<TokenPair> {
     const existing = await userRepository.findByEmail(input.email);
-    if (existing) throw new ConflictError('Email already registered');
+    if (existing) throw new ConflictError('An account with this email already exists. Try signing in instead.');
 
     const agency = await Agency.create({
       name: input.agencyName,
@@ -48,15 +48,25 @@ export const authService = {
       subscription: subscriptionService.startTrial(),
     });
 
-    const user = await userRepository.create({
-      firstName: input.firstName,
-      lastName: input.lastName,
-      email: input.email,
-      password: input.password,
-      role: 'agency_owner',
-      agencyId: agency._id,
-      isEmailVerified: true,
-    });
+    // The agency is useless without its owner. If creating the owner fails
+    // (two signups racing for the same email, a validation error), take the
+    // agency back out rather than leaving an orphan that no one can sign in to.
+    let user: IUser;
+    try {
+      user = await userRepository.create({
+        firstName: input.firstName,
+        lastName: input.lastName,
+        email: input.email,
+        password: input.password,
+        role: 'agency_owner',
+        agencyId: agency._id,
+        isEmailVerified: true,
+      });
+    } catch (err) {
+      await Agency.deleteOne({ _id: agency._id }).catch(() => undefined);
+      if ((err as { code?: number })?.code === 11000) throw new ConflictError('An account with this email already exists. Try signing in instead.');
+      throw err;
+    }
 
     emailService.sendWelcome(user.email, user.firstName, agency.name);
     return this._issueTokens(user);
@@ -142,7 +152,7 @@ export const authService = {
     const userWithPw = await userRepository.findByEmail(user.email, true);
     if (!userWithPw) throw new NotFoundError('User');
 
-    const valid = await userWithPw.comparePassword(currentPassword);
+    const valid = await userWithPw.comparePassword(currentPassword.trim());
     if (!valid) throw new UnauthorizedError('Current password is incorrect');
 
     userWithPw.password = newPassword;

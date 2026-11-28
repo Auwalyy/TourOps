@@ -25,13 +25,13 @@ export const userController = {
 
   async update(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      sendSuccess(res, await userService.update(req.user!.agencyId!.toString(), req.params.id, req.body), 'Updated');
+      sendSuccess(res, await userService.update(req.user!.agencyId!.toString(), req.params.id, req.body, req.user!.id), 'Updated');
     } catch (e) { next(e); }
   },
 
   async deactivate(req: AuthRequest, res: Response, next: NextFunction) {
     try {
-      await userService.deactivate(req.user!.agencyId!.toString(), req.params.id);
+      await userService.deactivate(req.user!.agencyId!.toString(), req.params.id, req.user!.id);
       sendSuccess(res, null, 'User deactivated');
     } catch (e) { next(e); }
   },

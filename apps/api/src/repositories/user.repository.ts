@@ -22,7 +22,12 @@ class UserRepository extends BaseRepository<IUser> {
   }
 
   async findByAgency(agencyId: string): Promise<IUser[]> {
-    return User.find({ agencyId, isActive: true }).select('-password').exec();
+    // Every staff member, active or not, so a deactivated account can be
+    // found and reactivated. Customer portal accounts are not staff.
+    return User.find({ agencyId, role: { $ne: 'customer' } })
+      .select('-password')
+      .sort({ isActive: -1, createdAt: 1 })
+      .exec();
   }
 
   async findByIdWithTokens(id: string): Promise<IUser | null> {

@@ -23,7 +23,9 @@ export class BaseRepository<T extends Document> {
   }
 
   async updateById(id: string, update: UpdateQuery<T>, options?: QueryOptions): Promise<T | null> {
-    return this.model.findByIdAndUpdate(id, update, { new: true, runValidators: true, ...options }).exec();
+    return this.model
+      .findByIdAndUpdate(id, withoutOwnership(update), { new: true, runValidators: true, ...options })
+      .exec();
   }
 
   async deleteById(id: string): Promise<T | null> {
@@ -50,4 +52,26 @@ export class BaseRepository<T extends Document> {
     const [data, total] = await Promise.all([query.exec(), this.model.countDocuments(filter)]);
     return { data, total };
   }
+}
+
+/**
+ * A record never changes agency, and never changes id. Several updates pass a
+ * request body through, so drop those keys here — otherwise a body carrying
+ * `agencyId` would move a record into another agency.
+ */
+const IMMUTABLE_KEYS = ['_id', 'agencyId'];
+
+function withoutOwnership<U>(update: U): U {
+  if (!update || typeof update !== 'object' || Array.isArray(update)) return update;
+  const clean: Record<string, unknown> = { ...(update as Record<string, unknown>) };
+  for (const key of IMMUTABLE_KEYS) delete clean[key];
+  for (const op of ['$set', '$setOnInsert', '$unset', '$rename']) {
+    const inner = clean[op];
+    if (inner && typeof inner === 'object') {
+      const copy = { ...(inner as Record<string, unknown>) };
+      for (const key of IMMUTABLE_KEYS) delete copy[key];
+      clean[op] = copy;
+    }
+  }
+  return clean as U;
 }

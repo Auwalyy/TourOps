@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { isValidObjectId } from 'mongoose';
 import { Agency } from '../models/Agency';
 import { authenticate } from '../middleware/authenticate';
 import { authorizeRoles } from '../middleware/authorize';
@@ -9,9 +10,16 @@ const router = Router();
 // Public — used by frontend before login to load branding
 router.get('/branding', async (req, res, next) => {
   try {
-    const agencyId = req.query.agencyId as string;
-    const filter = agencyId ? { _id: agencyId } : {};
-    const agency = await Agency.findOne(filter).select('name branding logo').lean();
+    // Only ever return the agency that was asked for. Without an id (the
+    // login and signup screens) there is no agency yet, so there is no
+    // branding — falling back to "any agency" would show one tenant's name
+    // and logo to every visitor.
+    const agencyId = req.query.agencyId;
+    if (typeof agencyId !== 'string' || !isValidObjectId(agencyId)) {
+      sendSuccess(res, {});
+      return;
+    }
+    const agency = await Agency.findById(agencyId).select('name branding logo').lean();
     sendSuccess(res, agency ?? {});
   } catch (err) { next(err); }
 });

@@ -5,56 +5,90 @@ import { z } from 'zod';
 import { useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { ArrowLeft, MailCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Input, Label } from '@/components/ui/Input';
+import { AuthField, apiErrorMessage } from '@/components/features/auth/AuthFields';
 import { authApi } from '@/services/api.service';
-import { CheckCircle } from 'lucide-react';
 
-const schema = z.object({ email: z.string().email('Invalid email') });
+const schema = z.object({
+  email: z.string().trim().min(1, 'Enter your email').email('Enter a valid email address'),
+});
 type FormData = z.infer<typeof schema>;
 
 export default function ForgotPasswordPage() {
-  const [sent, setSent] = useState(false);
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormData>({
-    resolver: zodResolver(schema),
-  });
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<FormData>({ resolver: zodResolver(schema), mode: 'onTouched' });
 
   async function onSubmit(data: FormData) {
     try {
-      await authApi.forgotPassword(data.email);
-      setSent(true);
-    } catch {
-      toast.error('Something went wrong. Please try again.');
+      await authApi.forgotPassword(data.email.trim());
+      setSentTo(data.email.trim());
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Something went wrong. Please try again.'));
     }
   }
 
-  if (sent) {
+  if (sentTo) {
     return (
       <div className="text-center">
-        <CheckCircle className="mx-auto mb-4 h-12 w-12 text-green-500" />
-        <h2 className="text-xl font-bold text-neutral-900">Check your email</h2>
-        <p className="mt-2 text-sm text-neutral-500">If that email exists, we've sent a reset link.</p>
-        <Link href="/login" className="mt-6 inline-block text-sm font-medium text-blue-600 hover:underline">Back to login</Link>
+        <span className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+          <MailCheck className="h-7 w-7" />
+        </span>
+        <h2 className="text-[1.5rem] font-semibold tracking-tight text-neutral-900">Check your email</h2>
+        <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-neutral-500">
+          If an account exists for <span className="font-medium text-neutral-800">{sentTo}</span>, we’ve sent a link
+          to reset your password. It may take a minute to arrive — check your spam folder too.
+        </p>
+        <div className="mt-8 flex flex-col gap-3">
+          <Link href="/login" className="flex h-11 w-full items-center justify-center rounded-lg bg-blue-600 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1">
+            Back to sign in
+          </Link>
+          <button
+            type="button"
+            onClick={() => setSentTo(null)}
+            className="text-sm font-medium text-neutral-500 hover:text-neutral-800"
+          >
+            Use a different email
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
     <div>
+      <Link
+        href="/login"
+        className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-neutral-500 hover:text-neutral-800"
+      >
+        <ArrowLeft className="h-4 w-4" /> Back to sign in
+      </Link>
       <div className="mb-8">
-        <h2 className="text-2xl font-bold text-neutral-900">Forgot password?</h2>
-        <p className="mt-1 text-sm text-neutral-500">Enter your email and we'll send a reset link.</p>
+        <h2 className="text-[1.65rem] font-semibold tracking-tight text-neutral-900">Reset your password</h2>
+        <p className="mt-1.5 text-sm text-neutral-500">
+          Enter the email you sign in with and we’ll send you a reset link.
+        </p>
       </div>
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <div>
-          <Label>Email address</Label>
-          <Input type="email" placeholder="you@agency.com" error={errors.email?.message} {...register('email')} />
-        </div>
-        <Button type="submit" className="w-full" loading={isSubmitting}>Send reset link</Button>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+        <AuthField
+          id="email"
+          type="email"
+          label="Email address"
+          autoComplete="email"
+          inputMode="email"
+          autoFocus
+          placeholder="you@youragency.com"
+          error={errors.email?.message}
+          {...register('email')}
+        />
+        <Button type="submit" size="lg" className="h-11 w-full rounded-lg text-sm" loading={isSubmitting}>
+          {isSubmitting ? 'Sending…' : 'Send reset link'}
+        </Button>
       </form>
-      <p className="mt-4 text-center text-sm text-neutral-500">
-        <Link href="/login" className="font-medium text-blue-600 hover:underline">Back to login</Link>
-      </p>
     </div>
   );
 }

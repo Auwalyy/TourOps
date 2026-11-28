@@ -47,8 +47,15 @@ function endSession() {
   // The persisted store would otherwise still say "signed in" and bounce
   // straight back off the login page.
   localStorage.removeItem('ops-auth');
-  if (!window.location.pathname.startsWith('/login')) {
-    const next = encodeURIComponent(window.location.pathname + window.location.search);
+  const path = window.location.pathname;
+  if (path.startsWith('/portal')) {
+    // The public tracker works signed out; everything else in the portal
+    // starts again at the customer sign-in.
+    if (!path.startsWith('/portal/login') && !path.startsWith('/portal/track')) window.location.href = '/portal/login';
+    return;
+  }
+  if (!path.startsWith('/login')) {
+    const next = encodeURIComponent(path + window.location.search);
     window.location.href = `/login?next=${next}`;
   }
 }

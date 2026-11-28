@@ -493,8 +493,10 @@ export const travelFileService = {
     const file = await travelFileRepository.findOne({ _id: id, agencyId });
     if (!file) throw new NotFoundError('Travel File');
 
-    // Also update the document to reference this travel file
-    await DocumentFile.findByIdAndUpdate(documentId, { travelFileId: id });
+    // The document must belong to the same agency — never link (and so
+    // expose) another agency's upload by guessing its id.
+    const doc = await DocumentFile.findOneAndUpdate({ _id: documentId, agencyId }, { travelFileId: id });
+    if (!doc) throw new NotFoundError('Document');
 
     return travelFileRepository.updateById(id, {
       $addToSet: { documentIds: new mongoose.Types.ObjectId(documentId) },
@@ -514,6 +516,11 @@ export const travelFileService = {
   async linkInvoice(agencyId: string, id: string, userId: string, invoiceId: string) {
     const file = await travelFileRepository.findOne({ _id: id, agencyId });
     if (!file) throw new NotFoundError('Travel File');
+
+    const invoice = mongoose.isValidObjectId(invoiceId)
+      ? await Invoice.exists({ _id: invoiceId, agencyId })
+      : null;
+    if (!invoice) throw new NotFoundError('Invoice');
 
     return travelFileRepository.updateById(id, {
       $addToSet: { invoiceIds: new mongoose.Types.ObjectId(invoiceId) },
